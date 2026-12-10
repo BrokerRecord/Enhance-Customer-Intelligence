@@ -17,3 +17,4 @@ lifetimes>=0.11.0
 statsmodels>=0.13.0
 joblib>=1.1.0
 mysql-connector-python>=8.0.0
+pytest
