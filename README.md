@@ -16,30 +16,32 @@ La chaîne de préparation est aussi industrialisée : **Airflow** orchestre l'i
 
 ### Chiffres clés
 
-| Indicateur                                   |        Résultat |
-| -------------------------------------------- | --------------: |
-| Lignes transactionnelles initiales           |       1 067 371 |
-| Lignes conservées après nettoyage            |         779 425 |
-| Clients uniques                              |           5 878 |
-| Produits distincts                           |           4 631 |
-| Pays représentés                             |              41 |
-| Chiffre d'affaires historique calculé        | 17 374 804,27 £ |
-| Segments RFM                                 |              11 |
-| Modèles de classification comparés           |               4 |
-| Clients inclus dans la modélisation du churn |           5 281 |
-| Clients avec prévision de CLV                |           3 626 |
+| Indicateur                                    |        Résultat |
+| --------------------------------------------- | --------------: |
+| Lignes transactionnelles initiales            |       1 067 371 |
+| Lignes conservées après nettoyage             |         779 425 |
+| Clients uniques                               |           5 878 |
+| Produits distincts                            |           4 631 |
+| Pays représentés                              |              41 |
+| Chiffre d'affaires historique calculé         | 17 374 804,27 £ |
+| Segments RFM                                  |              11 |
+| Modèles de classification comparés            |               4 |
+| Clients inclus dans la modélisation du churn  |           5 281 |
+| Clients avec prévision de CLV                 |           3 626 |
+| Tests dbt automatisés                         |              88 |
+| Moteurs de nettoyage aux résultats identiques | pandas, PySpark |
 
 ## Tableau de bord Power BI
 
-Le projet comprend un tableau de bord interactif présentant les indicateurs commerciaux, la segmentation, les risques clients et les prévisions. Les captures ci-dessous correspondent aux chemins documentés dans le dépôt.
+Le projet comprend un tableau de bord interactif présentant les indicateurs commerciaux, la segmentation, les risques clients et les prévisions.
 
 ![Vue d'ensemble](powerbi/screenshots/executive_overview.PNG)
 
 ![Analyse client](powerbi/screenshots/customer_analytics.PNG)
 
-[Ouvrir le fichier Power BI](powerbi/Customer%20Intelligence%20Dashboard.pbix)
+[Ouvrir le fichier Power BI](powerbi/Customer%20Intelligence%20Analysis%20Dashboard.pbix)
 
-Les huit pages décrites dans le projet portent sur la vue exécutive, la segmentation, le churn, la CLV, les tendances temporelles, les produits, la géographie et l'analyse marketing simulée.
+Les huit pages portent sur la vue exécutive, la segmentation, le churn, la CLV, les tendances temporelles, les produits, la géographie et l'analyse marketing simulée.
 
 ## Pipeline data engineering
 
@@ -70,6 +72,50 @@ ingest ─> choose_cleaning_engine ─┬─> clean_pandas ─┬─> load_wareh
 | Nettoyage PySpark | [`spark_clean.py`](src/customer_intelligence/spark_clean.py) | Mêmes règles avec l'API DataFrame de Spark (fenêtres, percentiles exacts). Un test vérifie que pandas et Spark produisent exactement les mêmes lignes.                                                  |
 | Chargement        | [`load.py`](src/customer_intelligence/load.py)               | `TRUNCATE` + `COPY` dans une seule transaction vers `raw.transactions_clean`, plus une ligne d'audit dans `raw.load_audit`.                                                                             |
 | Transformations   | [`dbt/`](dbt/)                                               | Staging, calcul RFM en SQL, schéma en étoile et tables d'analyse. `dbt build` exécute les modèles et les tests dans l'ordre des dépendances.                                                            |
+
+### Résultats du pipeline sur le jeu de données complet
+
+Le DAG a été exécuté sur le fichier complet `online_retail_II.xlsx`, une fois avec chaque moteur de nettoyage. La tâche du moteur non choisi est ignorée (_skipped_) grâce à la branche `choose_cleaning_engine`.
+
+**Exécution avec pandas**
+
+![DAG Airflow exécuté avec pandas](reports/airflow_dag_pandas.png)
+
+**Exécution avec PySpark**
+
+![DAG Airflow exécuté avec PySpark](reports/airflow_dag_spark.png)
+
+La table d'audit `raw.load_audit` enregistre chaque chargement. Les deux moteurs produisent exactement le même résultat, identique à celui du notebook 01 :
+
+| Chargement | Moteur  | Lignes chargées | Chiffre d'affaires |
+| ---------: | ------- | --------------: | -----------------: |
+|          1 | pandas  |         779 425 |    17 374 804,27 £ |
+|          2 | PySpark |         779 425 |    17 374 804,27 £ |
+
+**Segmentation RFM recalculée en SQL (dbt)** — comparaison avec le notebook 02 :
+
+| Segment             | Notebook 02 (pandas) | dbt (SQL) |
+| ------------------- | -------------------: | --------: |
+| Champions           |                1 821 |     1 811 |
+| At Risk             |                  687 |       694 |
+| Need Attention      |                  677 |       675 |
+| Hibernating         |                  571 |       574 |
+| Other               |                  517 |       517 |
+| Loyal Customers     |                  488 |       493 |
+| Potential Loyalists |                  483 |       482 |
+| New Customers       |                  336 |       336 |
+| Lost                |                  161 |       161 |
+| Promising           |                  110 |       109 |
+| About to Sleep      |                   27 |        26 |
+
+Les écarts, inférieurs à 1 %, viennent du découpage en quartiles : `ntile(4)` en SQL et `pandas.qcut` ne répartissent pas les clients ex aequo de la même façon. Les Champions représentent **75,70 %** du chiffre d'affaires (75,89 % dans le notebook).
+
+**Tendance mensuelle** (`marts.mart_monthly_revenue`) :
+
+- **Forte saisonnalité au quatrième trimestre** : le chiffre d'affaires augmente dès septembre et culmine en novembre (1,17 M£ en novembre 2010, 1,16 M£ en novembre 2011), soit environ deux fois un mois ordinaire (550 000 à 650 000 £). Le nombre de commandes et de clients actifs suit la même courbe : le pic vient de clients plus nombreux, pas seulement de paniers plus gros.
+- **Novembre plutôt que décembre** : une grande partie des clients sont des grossistes qui s'approvisionnent avant Noël ; décembre retombe à environ la moitié de novembre.
+- **Activité stable d'une année sur l'autre** : les mois de 2011 sont proches des mêmes mois de 2010.
+- **Décembre 2011 est incomplet** : les données s'arrêtent le 9 décembre 2011. Son montant (517 208 £) ne couvre que neuf jours et ne doit pas être lu comme une baisse.
 
 ### Schéma en étoile (dbt)
 
@@ -127,6 +173,8 @@ erDiagram
 
 ### Tests de qualité des données
 
+`dbt build` exécute **88 tests**, tous réussis sur le jeu de données complet :
+
 - **Tests génériques dbt** : `unique`, `not_null`, `accepted_values` et `relationships` (chaque clé étrangère de `fct_sales` existe dans sa dimension).
 - **Tests génériques maison** ([`dbt/tests/generic/`](dbt/tests/generic/)) : `positive_value` et `not_cancelled_invoice`.
 - **Tests singuliers** ([`dbt/tests/`](dbt/tests/)) : rapprochement du nombre de lignes et du chiffre d'affaires entre `raw` et `fct_sales`, somme des segments égale au total, un seul type de client par client, pays sans région (avertissement).
@@ -175,7 +223,7 @@ Sur 1 million de lignes, pandas suffit. La version Spark montre comment la même
 
 Les deux feuilles du fichier `online_retail_II.xlsx` sont réunies, puis les noms de colonnes sont harmonisés. Le nettoyage traite les doublons, les valeurs manquantes, les commandes annulées et les quantités ou prix non positifs. Des variables temporelles et un montant de ligne (`quantity × price`) sont calculés.
 
-**Sortie :** 779 425 lignes, 19 colonnes, 5 878 clients et 4 631 produits distincts. Le chiffre d'affaires historique calculé sur les lignes retenues est de **17 374 804,27 £**.
+**Sortie :** 779 425 lignes, 19 colonnes, 5 878 clients et 4 631 produits distincts. Le chiffre d'affaires historique calculé sur les lignes retenues est de **17 374 804,27 £**. Les mêmes règles sont reprises dans le pipeline (pandas et PySpark), qui retrouve exactement ces chiffres.
 
 ### 2. Segmentation RFM
 
@@ -296,7 +344,7 @@ Enhance-Customer-Intelligence/
 │   ├── 02_load_data.sql
 │   └── 03_kpi_queries.sql
 ├── models/
-├── reports/
+├── reports/                    # graphiques des notebooks et captures du DAG Airflow
 ├── powerbi/
 │   └── screenshots/
 ├── Makefile
@@ -322,15 +370,25 @@ cd Enhance-Customer-Intelligence
 
 Prérequis : Docker Desktop (Windows/macOS) ou Docker Engine avec le plugin Compose (Linux), environ 4 Go de mémoire disponibles.
 
+Créer le fichier de configuration. Sous Linux/macOS :
+
 ```bash
 cp .env.example .env
 ```
 
-Sous Linux, indiquer votre identifiant utilisateur dans `.env` pour que les fichiers écrits dans `data/` vous appartiennent :
+Sous Windows (PowerShell) :
+
+```powershell
+copy .env.example .env
+```
+
+Sous Linux, indiquer aussi votre identifiant utilisateur dans `.env` pour que les fichiers écrits dans `data/` vous appartiennent :
 
 ```bash
 echo "AIRFLOW_UID=$(id -u)" >> .env
 ```
+
+> **Ports déjà utilisés :** l'interface Airflow est publiée sur le port `8081` et l'entrepôt sur le port défini par `WAREHOUSE_PORT_ON_HOST` dans `.env` (`5433` dans cette configuration). Si un autre programme utilise déjà l'un de ces ports, par exemple un PostgreSQL installé localement, modifier ces valeurs.
 
 Construire l'image et démarrer les services (environ 5 minutes la première fois) :
 
@@ -338,15 +396,21 @@ Construire l'image et démarrer les services (environ 5 minutes la première foi
 docker compose up -d --build
 ```
 
-Ouvrir l'interface Airflow sur <http://localhost:8081> (pas d'authentification : configuration réservée au développement local). Activer le DAG `customer_intelligence_pipeline`, puis **Trigger DAG** avec les paramètres :
+Ouvrir l'interface Airflow sur <http://localhost:8081> (pas d'authentification : configuration réservée au développement local). Activer le DAG `customer_intelligence_pipeline`, puis **Trigger** avec les paramètres :
 
-- `source` : `sample` pour un essai rapide, `auto` pour utiliser `data/raw/online_retail_II.xlsx` s'il existe ou le télécharger depuis l'UCI ;
+- `source` : `sample` pour un essai rapide, `local` pour utiliser `data/raw/online_retail_II.xlsx`, `auto` pour utiliser ce fichier s'il existe ou le télécharger depuis l'UCI ;
 - `cleaning_engine` : `pandas` ou `spark`.
 
 Le même déclenchement en ligne de commande :
 
 ```bash
 docker compose exec airflow-scheduler airflow dags trigger customer_intelligence_pipeline --conf '{"source": "sample", "cleaning_engine": "spark"}'
+```
+
+Vérifier le chargement :
+
+```bash
+docker compose exec postgres psql -U warehouse -d warehouse -c "select * from raw.load_audit order by load_id desc;"
 ```
 
 L'entrepôt est accessible depuis votre machine (DBeaver, psql, Power BI) sur `localhost:5433`, base `warehouse`, utilisateur `warehouse`, mot de passe `warehouse`. Les tables du schéma en étoile se trouvent dans le schéma `marts`.
@@ -377,6 +441,18 @@ Installer le paquet avec PySpark, dbt et les outils de test (Java 17 ou plus est
 pip install -e ".[dev,spark,dbt]"
 ```
 
+Le pipeline et dbt se connectent par défaut au port `5432`. Si l'entrepôt est publié sur un autre port (`5433` ici), définir la variable `WAREHOUSE_PORT` avant de lancer les commandes. Sous Linux/macOS :
+
+```bash
+export WAREHOUSE_PORT=5433
+```
+
+Sous Windows (PowerShell) :
+
+```powershell
+$env:WAREHOUSE_PORT = "5433"
+```
+
 Exécuter l'ingestion, le nettoyage et le chargement :
 
 ```bash
@@ -395,15 +471,13 @@ Lancer les tests Python :
 pytest
 ```
 
-Le [`Makefile`](Makefile) regroupe ces commandes (`make help`).
+Le [`Makefile`](Makefile) regroupe ces commandes (`make help`, sous Linux/macOS).
 
 ### Option C : notebooks d'analyse
 
-#### 1. Récupérer le projet
+#### 1. Créer l'environnement
 
 ```bash
-git clone https://github.com/BrokerRecord/Enhance-Customer-Intelligence.git
-cd Enhance-Customer-Intelligence
 python -m venv .venv
 ```
 
@@ -449,8 +523,8 @@ Les scripts SQL historiques sont documentés dans [`sql/`](sql/) : création des
 - **Churn :** valider le seuil sur un ensemble distinct du test et reproduire l'évaluation sur plusieurs périodes.
 - **CLV :** comparer les achats prédits et observés sur des horizons identiques et mesurer les erreurs de valeur monétaire.
 - **Simulation marketing :** harmoniser le taux de remise et le calcul du ROI ; seule une expérimentation réelle permettrait de mesurer un effet causal en conditions opérationnelles.
-- **Industrialisation :** la préparation des données est orchestrée (Airflow), testée (pytest, dbt) et conteneurisée, mais elle tourne en local : pas de déploiement cloud, pas d'authentification sur l'interface Airflow et pas d'actualisation en temps réel. Les modèles de churn et de CLV restent dans les notebooks.
-- **RFM en SQL :** `int_customer_rfm` utilise `ntile(4)` au lieu de `pandas.qcut`. Les deux découpent en quartiles, mais la gestion des ex aequo diffère ; les effectifs par segment peuvent donc légèrement s'écarter de ceux du notebook 02.
+- **Industrialisation :** la préparation des données est orchestrée (Airflow), testée (pytest, dbt) et conteneurisée, mais elle tourne en local : pas de déploiement cloud, pas d'authentification sur l'interface Airflow et pas d'actualisation en temps réel. Les modèles de churn et de CLV restent dans les notebooks ; une prochaine étape consiste à intégrer le score de churn au DAG.
+- **RFM en SQL :** `int_customer_rfm` utilise `ntile(4)` au lieu de `pandas.qcut`. Les deux découpent en quartiles, mais la gestion des ex aequo diffère ; les effectifs par segment s'écartent donc légèrement de ceux du notebook 02 (moins de 1 %).
 
 ## Sources
 
