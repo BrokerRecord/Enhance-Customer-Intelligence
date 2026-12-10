@@ -29,19 +29,52 @@ La chaîne de préparation est aussi industrialisée : **Airflow** orchestre l'i
 | Clients inclus dans la modélisation du churn  |           5 281 |
 | Clients avec prévision de CLV                 |           3 626 |
 | Tests dbt automatisés                         |              88 |
+| Pages Power BI sur l'entrepôt                 |               5 |
 | Moteurs de nettoyage aux résultats identiques | pandas, PySpark |
 
 ## Tableau de bord Power BI
 
-Le projet comprend un tableau de bord interactif présentant les indicateurs commerciaux, la segmentation, les risques clients et les prévisions.
+Le rapport [`Customer Intelligence Warehouse Dashboard.pbix`](powerbi/Customer%20Intelligence%20Warehouse%20Dashboard.pbix) est construit directement sur l'entrepôt PostgreSQL alimenté par le pipeline (`localhost:5433`, base `warehouse`, schéma `marts`, mode Import). Il exploite le schéma en étoile dbt : la table de faits `fct_sales` est reliée à `dim_date`, `dim_customer`, `dim_product` et `dim_country` (relations plusieurs-à-un, filtrage unidirectionnel), et `dim_date` est marquée comme table de dates pour les calculs temporels. Toutes les mesures DAX sont documentées dans [`powerbi/dax_measures.md`](powerbi/dax_measures.md).
 
-![Vue d'ensemble](powerbi/screenshots/executive_overview.PNG)
+Le chiffre d'affaires affiché par la mesure `[Revenue]` (**17 374 804,27 £**) est identique au total de la table d'audit `raw.load_audit` : le rapport et le pipeline sont cohérents de bout en bout.
 
-![Analyse client](powerbi/screenshots/customer_analytics.PNG)
+| Page             | Question traitée                                                  | À retenir                                                                             |
+| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Vue d'ensemble   | L'activité progresse-t-elle et qui génère le chiffre d'affaires ? | 17,37 M£ · 36 969 commandes · 5 878 clients · panier moyen de 469,98 £                |
+| Segmentation RFM | Quels clients récompenser, lesquels reconquérir ?                 | 1 811 Champions (30,8 % des clients) génèrent 75,7 % du CA ; 694 clients « At Risk »  |
+| Produits         | Quels produits et catégories portent le CA ?                      | 4 631 produits, 10,5 millions d'unités vendues, prix unitaire moyen pondéré de 1,65 £ |
+| Géographie       | Quelle dépendance au Royaume-Uni, où croître à l'étranger ?       | 82,8 % du CA au Royaume-Uni ; 41 pays ; l'Irlande (EIRE) est le 1er marché étranger   |
+| Saisonnalité     | Quand les clients achètent-ils ?                                  | Pic en novembre ; le T4 pèse 35,5 % du CA ; commandes concentrées autour de midi      |
 
-[Ouvrir le fichier Power BI](powerbi/Customer%20Intelligence%20Analysis%20Dashboard.pbix)
+### Vue d'ensemble
 
-Les huit pages portent sur la vue exécutive, la segmentation, le churn, la CLV, les tendances temporelles, les produits, la géographie et l'analyse marketing simulée.
+![Vue d'ensemble](powerbi/screenshots/warehouse/01_vue_ensemble.png)
+
+### Segmentation RFM
+
+![Segmentation RFM](powerbi/screenshots/warehouse/02_segmentation_rfm.png)
+
+### Géographie
+
+![Géographie](powerbi/screenshots/warehouse/04_geographie.png)
+
+<details>
+<summary><b>Voir les pages Produits et Saisonnalité</b></summary>
+
+![Produits](powerbi/screenshots/warehouse/03_produits.png)
+
+![Saisonnalité](powerbi/screenshots/warehouse/05_saisonnalite.png)
+
+</details>
+
+### Enseignements métier
+
+- **Concentration du revenu :** moins d'un tiers des clients (Champions) génère les trois quarts du chiffre d'affaires. Les fidéliser est la priorité.
+- **Reconquête :** les 694 clients « At Risk » n'ont pas acheté depuis 486 jours en moyenne mais dépensaient 1 145 £ chacun : c'est la cible naturelle d'une campagne de réactivation.
+- **International :** quelques grossistes concentrent le CA à l'étranger (EIRE : 616 571 £ pour seulement 5 clients ; Pays-Bas : panier moyen de 2 430 £). La croissance hors Royaume-Uni passe par des comptes B2B.
+- **Saisonnalité :** septembre à novembre préparent Noël ; stocks et campagnes doivent être prêts dès la fin de l'été. Le samedi ne compte quasiment aucune commande.
+
+> Le tableau de bord d'origine (churn, CLV, campagne marketing simulée) reste disponible dans le projet [Customer Intelligence](https://github.com/BrokerRecord/Customer-Intelligence).
 
 ## Pipeline data engineering
 
@@ -346,7 +379,10 @@ Enhance-Customer-Intelligence/
 ├── models/
 ├── reports/                    # graphiques des notebooks et captures du DAG Airflow
 ├── powerbi/
+│   ├── Customer Intelligence Warehouse Dashboard.pbix   # rapport sur le schéma en étoile dbt
+│   ├── dax_measures.md
 │   └── screenshots/
+│       └── warehouse/          # captures des 5 pages du rapport entrepôt
 ├── Makefile
 ├── pyproject.toml
 ├── requirements.txt            # dépendances des notebooks
@@ -515,7 +551,7 @@ Ouvrir le dossier `notebooks/` et exécuter les notebooks **01 à 05 dans cet or
 
 #### 4. Base SQL et Power BI
 
-Les scripts SQL historiques sont documentés dans [`sql/`](sql/) : création des tables, chargement des données et requêtes KPI. Le schéma en étoile dbt (option A ou B) les remplace pour la partie transactionnelle et peut servir de source PostgreSQL au tableau de bord. Pour les scripts historiques, configurer la base MySQL et les chemins locaux d'importation en fonction de votre installation. Ouvrir ensuite le fichier `.pbix` dans Power BI Desktop et configurer ses sources de données si nécessaire.
+Les scripts SQL historiques sont documentés dans [`sql/`](sql/) : création des tables, chargement des données et requêtes KPI. Le schéma en étoile dbt (option A ou B) les remplace pour la partie transactionnelle et peut servir de source PostgreSQL au tableau de bord. Pour les scripts historiques, configurer la base MySQL et les chemins locaux d'importation en fonction de votre installation. Pour le tableau de bord, lancer d'abord le pipeline (option A ou B), puis ouvrir `powerbi/Customer Intelligence Warehouse Dashboard.pbix` dans Power BI Desktop et cliquer sur **Actualiser** (source PostgreSQL `localhost:5433`, base `warehouse`, utilisateur et mot de passe `warehouse`).
 
 ## Limites et pistes d'amélioration
 
