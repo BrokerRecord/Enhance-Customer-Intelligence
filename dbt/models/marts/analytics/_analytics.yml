@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: mart_segment_kpis
+    description: One row per RFM segment, ready for the Power BI segmentation page.
+    columns:
+      - name: customer_segment
+        data_tests: [unique, not_null]
+      - name: customer_count
+        data_tests: [positive_value]
+
+  - name: mart_monthly_revenue
+    description: One row per month with revenue, orders and customer counts.
+    columns:
+      - name: year_month
+        data_tests: [unique, not_null]
+      - name: revenue
+        data_tests: [positive_value]

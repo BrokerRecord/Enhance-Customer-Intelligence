@@ -1,0 +1,34 @@
+keyword,product_category,priority
+CHRISTMAS,Seasonal,1
+EASTER,Seasonal,1
+HALLOWEEN,Seasonal,1
+SEASONAL,Seasonal,1
+DECOR,Home Decor,2
+FRAME,Home Decor,2
+LIGHT,Home Decor,2
+CANDLE,Home Decor,2
+VASE,Home Decor,2
+MIRROR,Home Decor,2
+MUG,Kitchen,3
+CUP,Kitchen,3
+PLATE,Kitchen,3
+BOWL,Kitchen,3
+JAR,Kitchen,3
+STORAGE,Kitchen,3
+GARDEN,Garden,4
+PLANT,Garden,4
+FLOWER,Garden,4
+OUTDOOR,Garden,4
+TOY,Toys,5
+GAME,Toys,5
+DOLL,Toys,5
+PUZZLE,Toys,5
+ART,Art,6
+PAINTING,Art,6
+PHOTO,Art,6
+PRINT,Art,6
+CHAIR,Furniture,7
+TABLE,Furniture,7
+DESK,Furniture,7
+SHELF,Furniture,7
+RACK,Furniture,7

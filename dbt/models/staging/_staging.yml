@@ -1,0 +1,28 @@
+version: 2
+
+models:
+  - name: stg_transactions
+    description: Cleaned invoice lines with consistent names and types.
+    columns:
+      - name: transaction_line_id
+        data_tests: [unique, not_null]
+      - name: invoice_number
+        data_tests:
+          - not_null
+          - not_cancelled_invoice
+      - name: quantity
+        data_tests: [positive_value]
+      - name: unit_price
+        data_tests: [positive_value]
+      - name: line_amount
+        data_tests: [positive_value]
+      - name: transaction_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Regular", "Wholesale", "Bulk Corporate"]
+      - name: customer_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Retail", "Wholesale"]

@@ -1,0 +1,107 @@
+version: 2
+
+models:
+  - name: fct_sales
+    description: >
+      Sales fact, one row per invoice line. Join to the dimensions on the *_key columns.
+      Sum `line_amount` for revenue, count distinct `invoice_number` for orders.
+    columns:
+      - name: sales_key
+        description: Primary key (the source row id of the invoice line).
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_key}
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_key}
+      - name: country_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_country'), field: country_key}
+      - name: quantity
+        data_tests: [positive_value]
+      - name: unit_price
+        data_tests: [positive_value]
+      - name: line_amount
+        description: quantity x unit_price, in GBP.
+        data_tests: [positive_value]
+      - name: invoice_hour
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+                quote: false
+              config: {severity: warn}
+
+  - name: dim_customer
+    description: One row per customer with RFM scores, segment and value tier.
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+      - name: customer_segment
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Champions", "Loyal Customers", "Potential Loyalists", "New Customers",
+                         "Promising", "Need Attention", "About to Sleep", "At Risk",
+                         "Hibernating", "Lost", "Other"]
+      - name: value_tier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Bronze", "Silver", "Gold", "Platinum", "Diamond"]
+      - name: rfm_total
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                quote: false
+      - name: total_spent
+        data_tests: [positive_value]
+      - name: total_orders
+        data_tests: [positive_value]
+
+  - name: dim_product
+    description: One row per stock code, with keyword-based category.
+    columns:
+      - name: product_key
+        data_tests: [unique, not_null]
+      - name: stock_code
+        data_tests: [unique, not_null]
+      - name: product_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Seasonal", "Home Decor", "Kitchen", "Garden", "Toys", "Art",
+                         "Furniture", "Other"]
+
+  - name: dim_date
+    description: Calendar days from the first to the last invoice date.
+    columns:
+      - name: date_key
+        description: YYYYMMDD as an integer, e.g. 20101231.
+        data_tests: [unique, not_null]
+      - name: full_date
+        data_tests: [unique, not_null]
+
+  - name: dim_country
+    columns:
+      - name: country_key
+        data_tests: [unique, not_null]
+      - name: country
+        data_tests: [unique, not_null]
+      - name: region
+        description: Sales region; 'Unknown' means the country is missing from the seed.
+        data_tests: [not_null]

@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  AIRFLOW_VERSION: "3.1.8"
+
+jobs:
+  python-tests:
+    name: Lint + pytest (pandas & PySpark)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      # PySpark runs on the JVM
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install
+        run: pip install -e ".[dev,spark]"
+
+      - name: Ruff
+        run: ruff check src tests scripts airflow
+
+      - name: Pytest (unit + Spark/pandas parity)
+        run: pytest -m "not integration"
+
+  dbt:
+    name: Pipeline on sample data + dbt build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: warehouse
+          POSTGRES_PASSWORD: warehouse
+          POSTGRES_DB: warehouse
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U warehouse"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WAREHOUSE_HOST: localhost
+      WAREHOUSE_PORT: "5432"
+      WAREHOUSE_DB: warehouse
+      WAREHOUSE_USER: warehouse
+      WAREHOUSE_PASSWORD: warehouse
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev,dbt]"
+
+      - name: Ingest, clean and load the sample dataset
+        run: python -m customer_intelligence all --source sample --engine pandas
+
+      - name: Loader integration tests
+        run: pytest -m integration
+
+      - name: dbt build (models + unit tests + data tests)
+        working-directory: dbt
+        run: dbt build --profiles-dir .
+
+      - name: dbt docs generate
+        working-directory: dbt
+        run: dbt docs generate --profiles-dir .
+
+      - name: Upload dbt artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-target
+          path: |
+            dbt/target/manifest.json
+            dbt/target/run_results.json
+            dbt/target/catalog.json
+            dbt/target/index.html
+          if-no-files-found: ignore
+
+  airflow-dag:
+    name: Airflow DAG integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install Airflow with its constraints file
+        run: |
+          pip install "apache-airflow==${AIRFLOW_VERSION}" pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
+          pip install -e . --no-deps
+
+      - name: Initialise a throwaway Airflow database
+        run: airflow db migrate
+        env:
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+
+      - name: DAG tests
+        run: pytest tests/test_dag.py
+        env:
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+
+  docker:
+    name: Docker image + compose file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the Airflow image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: airflow/Dockerfile
+          push: false
+          tags: customer-intelligence-airflow:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

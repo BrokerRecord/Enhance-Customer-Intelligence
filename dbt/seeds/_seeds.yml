@@ -1,0 +1,27 @@
+version: 2
+
+seeds:
+  - name: product_category_keywords
+    description: >
+      Keyword rules that assign a product category from its description. A product gets
+      the category of the matching keyword with the lowest priority number, the same
+      order as `categorize_product()` in notebook 01. Edit this file to change the rules.
+    config:
+      column_types:
+        priority: integer
+    columns:
+      - name: keyword
+        data_tests: [unique, not_null]
+      - name: product_category
+        data_tests: [not_null]
+
+  - name: country_regions
+    description: Maps each country of the dataset to a sales region.
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["United Kingdom", "Europe", "Americas", "Asia-Pacific", "Middle East & Africa", "Unknown"]

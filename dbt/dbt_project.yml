@@ -1,0 +1,35 @@
+name: customer_intelligence
+version: "1.0.0"
+config-version: 2
+profile: customer_intelligence
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Customers whose total spend puts them in each value tier (GBP), as in notebook 02
+  value_tier_bounds: [100, 500, 1000, 5000]
+
+models:
+  customer_intelligence:
+    # Layers map to Postgres schemas (see macros/generate_schema_name.sql)
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  customer_intelligence:
+    +schema: staging
+
+data_tests:
+  customer_intelligence:
+    +severity: error

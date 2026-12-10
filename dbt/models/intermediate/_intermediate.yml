@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: int_customer_metrics
+    description: Purchase history per customer (recency, frequency, monetary, tenure).
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: recency_days
+        data_tests: [not_null]
+      - name: frequency
+        data_tests: [positive_value]
+      - name: primary_country
+        data_tests: [not_null]
+
+  - name: int_customer_rfm
+    description: RFM scores, segment and value tier per customer.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: r_score
+        data_tests: &score_values
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+      - name: f_score
+        data_tests: *score_values
+      - name: m_score
+        data_tests: *score_values
+
+unit_tests:
+  - name: rfm_scores_and_segments
+    description: >
+      Four customers, one per quartile on each axis, so every ntile bucket is known in
+      advance. Checks the score direction (recent = 4) and the segment rules.
+    model: int_customer_rfm
+    given:
+      - input: ref('int_customer_metrics')
+        rows:
+          # A: most recent, most orders, highest spend
+          - {customer_id: 1, recency_days: 2,   frequency: 40, monetary: 9000}
+          # B: recent, 2nd lowest frequency, lowest spend
+          - {customer_id: 2, recency_days: 30,  frequency: 5,  monetary: 50}
+          # C: 3rd most recent, 2nd highest frequency and spend
+          - {customer_id: 3, recency_days: 120, frequency: 12, monetary: 800}
+          # D: least recent, fewest orders, 2nd lowest spend
+          - {customer_id: 4, recency_days: 400, frequency: 1,  monetary: 300}
+    expect:
+      rows:
+        - {customer_id: 1, r_score: 4, f_score: 4, m_score: 4, rfm_score: "444", customer_segment: Champions,       value_tier: Diamond}
+        - {customer_id: 2, r_score: 3, f_score: 2, m_score: 1, rfm_score: "321", customer_segment: Promising,       value_tier: Bronze}
+        - {customer_id: 3, r_score: 2, f_score: 3, m_score: 3, rfm_score: "233", customer_segment: Loyal Customers, value_tier: Gold}
+        - {customer_id: 4, r_score: 1, f_score: 1, m_score: 2, rfm_score: "112", customer_segment: Lost,            value_tier: Silver}
